@@ -365,6 +365,11 @@ inside a page. A key with the `write` scope lets write actions run without the b
 run only after the user's yes. ESUM never revokes a key: the user revokes it on the site
 (Discourse: `/my/preferences/apps`), and `esum keys ui` deletes ESUM's copy (D-86).
 
+The default key scope is `read`. Add `notifications` to authorize notification reads. Both
+`notifications` and `messages` are read actions and leave read status alone. The headless USCF
+helper splits the same browser approval flow into two local commands, with pending state in a
+user-only file until the approval is saved to the file keystore (D-46, D-79).
+
 The key is added to a request in one place, `HttpClient`, and the rules that keep it on its site
 live there too, for T1 and T2 alike. A request that carries a key has its redirects followed by the
 client, hop by hop (backends only send): the key stays on the request's own host and port (or an
@@ -674,7 +679,7 @@ with its measurements, rejected options and before/after wording, is in
 | D-43 | Adopts AXI for the CLI surface. Lists return `Listing` and print as TOON tables with few default columns, `--fields` for more, the total, and a `help` block of complete next commands; an empty list exits 0. Errors go to stdout as `error:`/`help:`. `esum` alone prints a home view. `limit`, `offset` and `page` are checked before an action runs; a value out of range is a usage error. AXI's session hooks are not adopted. |
 | D-44 | Refines D-23: `esum-site-author` is a step-by-step playbook from a URL to a working site, with a read-only probe script, patchright-cli recipes and templates. It live-runs read actions only. Custom sites keep scrubbed fixtures and tests in their own folder and may get an `esum-<site>` trigger skill, with the user's consent (reason: D-97). |
 | D-45 | Batch use. A `--json` result that spills stays one JSON document on stdout, with the absolute path. `--max-retries` and `--min-interval` (or `ESUM_MAX_RETRIES` / `ESUM_MIN_INTERVAL`) tune 429 retries and spacing; a 429 records a per-site cool-down every parallel process waits out. Discourse gains `posts --since`, `user`, `user-posts`, `thread --since`, `search` with filters only, and `--no-pinned`. `ArgumentError` is public: bad arguments exit 2 with a `help:` line. |
-| D-46 | Amends D-14 and D-16: a Discourse site may keep a User API Key the user authorized, so reads see what the account sees without a browser session. `login` is interactive and refuses without a terminal; ESUM sees no password. The key is never printed, logged or sent into a page, and the agent must not read where it is kept (the store: D-79). `logout` was removed by D-86. |
+| D-46 | Amends D-14 and D-16: a Discourse site may keep a User API Key the user authorized, so reads see what the account sees without a browser session. `login` is interactive and refuses without a terminal. The headless USCF helper uses the same browser approval with user-only pending state between commands. ESUM sees no password. The saved key is never printed, logged or sent into a page, and the agent must not read where it is kept (D-79). `logout` was removed by D-86. |
 | D-47 | Amends D-14: login needed is a notice about one call, not a stop. The agent skips what needs a login, finishes the rest and tells the user at the end. Exit 3 and the `LOGIN NEEDED` message are unchanged. |
 | D-48 | Removes USCardForum's `recent-dps`: what counts as a data point is the agent's judgment (D-15). `search --recent` replaces it. |
 | D-49 | What a page says must survive into the output: code in `<pre>` keeps its whitespace inside a fence, struck text is `~~marked~~`, images keep their URL (a tiny icon keeps only its alt text), dates name their zone, and a value a site hides is None, never zero. Kanxue `thread` reads the Markdown source the page sends a guest. A post the page gives no floor number is listed apart, not given a guessed number. |

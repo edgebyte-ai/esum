@@ -12,7 +12,7 @@ from html import escape, unescape
 from datetime import date, datetime, timedelta, timezone
 from typing import Any, Iterable
 
-from esum import Post, html_to_text, html_to_label, one_line, parse_date, element_end, element_inner, remove_elements, quote_html
+from esum import Post, clip, html_to_text, html_to_label, one_line, parse_date, element_end, element_inner, remove_elements, quote_html
 
 LIKE_ACTION = 2          # actions_summary id of a like
 HEART = "heart"          # the reactions plugin's like
@@ -335,6 +335,42 @@ def utc_time(value: str | None) -> datetime | None:
     """An API timestamp as a UTC datetime (list cells print it to the minute)."""
     d = parse_date(value)
     return d.astimezone(timezone.utc) if d else None
+
+
+# Discourse's notification types. Sites can also return types added by plugins.
+NOTIFICATION_TYPES = {
+    1: "mentioned", 2: "replied", 3: "quoted", 4: "edited", 5: "liked",
+    6: "private_message", 7: "invited_to_private_message", 8: "invitee_accepted",
+    9: "posted", 10: "moved_post", 11: "linked", 12: "granted_badge",
+    13: "invited_to_topic", 14: "custom", 15: "group_mentioned", 16: "group_message_summary",
+    17: "watching_first_post", 18: "topic_reminder", 19: "liked_consolidated", 20: "post_approved",
+    22: "membership_request_accepted", 23: "membership_request_consolidated", 24: "bookmark_reminder",
+    25: "reaction", 26: "votes_released", 27: "event_reminder", 28: "event_invitation",
+    29: "chat_mention", 30: "chat_message", 31: "chat_invitation", 32: "chat_group_mention",
+    33: "chat_quoted", 34: "assigned",
+}
+
+
+def notification_row(item: dict, base_url: str) -> dict:
+    data = item.get("data") or {}
+    kind = item.get("notification_type")
+    topic_id, slug, number = item.get("topic_id"), item.get("slug"), item.get("post_number")
+    title = data.get("topic_title") or item.get("topic_title") or item.get("fancy_title") or slug
+    excerpt = item.get("excerpt") or data.get("excerpt") or data.get("message") or data.get("badge_name")
+    return {"id": item.get("id"), "type": NOTIFICATION_TYPES.get(kind, kind), "read": item.get("read"),
+            "date": utc_time(item.get("created_at")), "title": html_to_label(title, keep_links=False) if title else None,
+            "slug": slug, "topic_id": topic_id, "post_number": number, "user": data.get("display_username"),
+            "snippet": clip(html_to_label(excerpt, keep_links=False), 120) if excerpt else None,
+            "url": post_url(base_url, topic_id, number, slug) if topic_id else None}
+
+
+def message_row(item: dict) -> dict:
+    unread_posts = item.get("unread_posts")
+    return {"id": item["id"], "title": one_line(item.get("title") or ""),
+            "last_poster": item.get("last_poster_username"),
+            "last": utc_time(item.get("last_posted_at") or item.get("bumped_at")),
+            "posts_count": item.get("posts_count"), "unread_posts": unread_posts,
+            "unread": (unread_posts or 0) > 0, "new": bool(item.get("new", item.get("unseen")))}
 
 
 # --- posts across the forum, and one user's posts ------------------------------------------------------

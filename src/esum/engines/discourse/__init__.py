@@ -92,6 +92,55 @@ def resolve_category(ctx, wanted: str) -> dict:
 READ_TOPIC = Next("thread", {"id": "<id>"}, "read a topic")
 
 
+@action(discourse, tier=Tier.READ)
+def notifications(ctx, unread: bool = False, limit: int = 20):
+    """List the account's recent notifications without marking them read.
+
+    For a saved key, request the notifications scope at login. Snippets are shown when supplied by
+    the notification.
+
+    Args:
+        unread: Show only unread notifications among the recent results.
+        limit: Number of recent notifications to request before filtering.
+    """
+    data = account_for(ctx).fetch_json("/notifications.json", {"recent": "true", "limit": limit})
+    items = data.get("notifications") or []
+    rows = [parse.notification_row(item, ctx.site.base_url)
+            for item in items[:limit] if not unread or item.get("read") is False]
+    return Listing(name="notifications", rows=rows, fields=("id", "type", "read", "date", "title", "user", "snippet"),
+                   about={"unread_only": unread, "times": "UTC"},
+                   total=None if unread else data.get("total_rows_notifications"),
+                   empty="no unread recent notifications" if unread else "no recent notifications",
+                   next=[Next("thread", {"id": "<topic_id>"}, "read the notification's topic")]
+                   if any(row["topic_id"] for row in rows) else [])
+
+
+@action(discourse, tier=Tier.READ)
+def messages(ctx, unread: bool = False, limit: int = 20, user: str | None = None):
+    """List private-message topics visible to the signed-in account.
+
+    Args:
+        unread: Show only topics with unread posts or marked new.
+        limit: Maximum number of topics to show from the first inbox page.
+        user: Inbox username. Defaults to the signed-in user.
+    """
+    account = account_for(ctx)
+    if user is None:
+        user = (account.current_user(ctx.http) or {}).get("username")
+        if not user:
+            raise account.invalid_login(ctx.http, "private messages require a logged-in user")
+    data = account.fetch_json(f"/topics/private-messages/{quote(user, safe='')}.json")
+    items = (data.get("topic_list") or {}).get("topics") or []
+    rows = [parse.message_row(item) for item in items]
+    if unread:
+        rows = [row for row in rows if row["unread"] or row["new"]]
+    return Listing(name="messages", rows=rows[:limit],
+                   fields=("id", "title", "last_poster", "last", "posts_count", "unread", "new"),
+                   about={"user": user, "unread_only": unread, "times": "UTC"},
+                   empty="no unread or new private-message topics on this page" if unread else
+                         "no private-message topics on this page", next=[READ_TOPIC])
+
+
 def _search_day(value: str | None, flag: str) -> str | None:
     """A search date: YYYY-MM-DD, an ISO time or a relative 7d / 2w -> the YYYY-MM-DD Discourse takes."""
     if not value:
@@ -817,13 +866,13 @@ def login(ctx, scopes: str | None = None, open_browser: bool = True):
     password and never prints the key.
 
     Args:
-        scopes: What the key may do: read, or read,write so write actions such as `bookmark` can use
-            it too. Asked for when left out.
+        scopes: Comma-separated scopes. Defaults to read. Add notifications for the notification
+            list or write for actions such as `bookmark`. Asked for when left out.
         open_browser: Open the page in the default browser (the URL is printed either way).
     """
     name = ctx.site.name
     ctx.require_terminal()
-    wanted = auth.parse_scopes(scopes or _ask("Scopes? read, or read,write [read]: ") or "read")
+    wanted = auth.parse_scopes(scopes or _ask("Scopes? read, optional notifications and write [read]: ") or "read")
     account = account_for(ctx)
     pending = auth.start(ctx.site.base_url, wanted, account.saved)
     sys.stderr.write(f"\nAuthorize ESUM on {ctx.site.base_url}:\n\n{pending.url}\n\n"

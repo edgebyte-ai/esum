@@ -4,7 +4,7 @@ The flow follows nitan-mcp's src/user-api-key-generator.ts (MIT), in fresh Pytho
 nonce. `esum <site> login` is interactive, so the user runs it in their own terminal. It makes an RSA
 key pair and an authorization URL; the user logs in themselves and approves the scopes they chose;
 Discourse shows a payload encrypted to the public key, which they paste back. ESUM never sees a
-password, and the private key lives only in that process's memory (D-46).
+password, and the interactive login keeps the private key only in memory (D-46).
 
 The key is kept by `core/keystore.py` (the OS credential store, or a user-only file; D-79). It
 is not printed or logged. The key goes only in request headers to the site itself, never into a page:
@@ -25,14 +25,14 @@ from urllib.parse import urlencode
 from esum import ArgumentError
 from esum.core import keystore
 
-SCOPES = ("read", "write")     # what ESUM's actions can use; the user picks when they log in
+SCOPES = ("read", "write", "notifications")
 APPLICATION_NAME = "ESUM"
 PAYLOAD_CHARS = 344            # base64 of one 2048-bit RSA block; Discourse may wrap it over lines
 
 
 @dataclass(repr=False)
 class PendingLogin:
-    """One login in progress. Kept in memory only, so the private key dies with the process."""
+    """One login in progress, including the private key that decrypts the approval."""
 
     url: str
     private_key: object
@@ -53,12 +53,10 @@ def headers(saved: dict) -> dict[str, str]:
 
 def parse_scopes(value: str) -> list[str]:
     wanted = [x.strip() for x in value.split(",") if x.strip()]
-    unknown = [x for x in wanted if x not in SCOPES]
-    if unknown or not wanted:
-        raise ArgumentError(f"scopes {value!r}: use read, or read,write",
-                            help="read reads what the account can see; write also lets ESUM's write actions use "
-                                 "the key")
-    return ["read", *(x for x in wanted if x != "read")]   # every use starts with reading
+    if not wanted or any(scope not in SCOPES for scope in wanted):
+        raise ArgumentError("use read with optional write and notifications scopes",
+                            help="use comma-separated scopes, for example read,notifications")
+    return list(dict.fromkeys(["read", *wanted]))
 
 
 def start(base_url: str, scopes: list[str], saved: dict | None) -> PendingLogin:
@@ -88,7 +86,8 @@ def finish(site: str, pending: PendingLogin, payload: str) -> dict:
     except ValueError:
         raise ArgumentError("that payload can't be decrypted",
                             help="copy the whole payload from the page this login opened") from None
-    if answer.get("nonce") != pending.nonce or not answer.get("key"):
+    if (not isinstance(answer, dict) or answer.get("nonce") != pending.nonce
+            or not isinstance(answer.get("key"), str) or not answer["key"]):
         raise ArgumentError("that payload doesn't belong to this login",
                             help="approve the URL this login printed, not an older one")
     saved = {"key": answer["key"], "client_id": pending.client_id, "scopes": pending.scopes,

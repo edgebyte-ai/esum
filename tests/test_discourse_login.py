@@ -48,7 +48,7 @@ def test_a_wrong_scope_is_refused_before_the_browser_opens(cli, backend, monkeyp
     monkeypatch.setattr("sys.stdin", term)
     monkeypatch.setattr("webbrowser.open", term.opened)
     code, out, _ = cli("forum", "login")
-    assert code == EXIT_USAGE and "use read, or read,write" in out and term.url is None
+    assert code == EXIT_USAGE and "use read with optional write and notifications scopes" in out and term.url is None
 
 
 def test_login_then_reads_carry_the_key_and_no_output_shows_it(cli, backend, isolated, monkeypatch):
@@ -186,7 +186,9 @@ def test_a_name_that_needs_a_login_does_not_stop_the_batch(cli, backend):
 
 
 @pytest.mark.parametrize("scopes, parsed", [("read", ["read"]), ("write", ["read", "write"]),
-                                            (" read , write ", ["read", "write"])])
+                                            (" read , write ", ["read", "write"]),
+                                            ("notifications", ["read", "notifications"]),
+                                            ("notifications,read,write", ["read", "notifications", "write"])])
 def test_every_key_can_read(scopes, parsed):
     assert auth.parse_scopes(scopes) == parsed
 def test_bookmark_reads_key_file_once(cli, walled, monkeypatch, isolated):

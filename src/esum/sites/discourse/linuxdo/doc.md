@@ -99,8 +99,42 @@ esum linuxdo login [--scopes <str>] [--[no-]open-browser]
 
 | Flag | Type | Default | Description |
 |---|---|---|---|
-| `--scopes` | str |  | What the key may do: read, or read,write so write actions such as `bookmark` can use it too. Asked for when left out. |
+| `--scopes` | str |  | Comma-separated scopes. Defaults to read. Add notifications for the notification list or write for actions such as `bookmark`. Asked for when left out. |
 | `--open-browser` | flag | `True` | Open the page in the default browser (the URL is printed either way). |
+
+### `messages`
+
+Tier 0 (read) · from the discourse engine
+
+List private-message topics visible to the signed-in account.
+
+```
+esum linuxdo messages [--[no-]unread] [--limit <int>] [--user <str>]
+```
+
+| Flag | Type | Default | Description |
+|---|---|---|---|
+| `--unread` | flag | `False` | Show only topics with unread posts or marked new. |
+| `--limit` | int | `20` | Maximum number of topics to show from the first inbox page. |
+| `--user` | str |  | Inbox username. Defaults to the signed-in user. |
+
+### `notifications`
+
+Tier 0 (read) · from the discourse engine
+
+List the account's recent notifications without marking them read.
+
+For a saved key, request the notifications scope at login. Snippets are shown when supplied by
+the notification.
+
+```
+esum linuxdo notifications [--[no-]unread] [--limit <int>]
+```
+
+| Flag | Type | Default | Description |
+|---|---|---|---|
+| `--unread` | flag | `False` | Show only unread notifications among the recent results. |
+| `--limit` | int | `20` | Number of recent notifications to request before filtering. |
 
 ### `posts`
 
